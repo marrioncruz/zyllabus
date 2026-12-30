@@ -760,7 +760,7 @@ th{background:var(--ink);color:var(--bone);font-family:var(--data);letter-spacin
       </div>
       <div class="zright">
   <div class="mast"><div class="date"><span id="mD1">Vol. 2027</span><span id="mD2">Ten courses · January to December</span><span id="mD3">San Francisco</span></div><h1><span id="mT1" style="color:inherit">2027 Course</span> <span id="mT2">Load</span></h1><div class="sub" id="mSub">Journals · Apps · Code · Computers · Crafts · Florals · Web and UX · Design · Brand · Cuba</div></div>
-        <p class="intro2">Your seven skill areas plus UX design and brand building, each a course with a real project at the end. It's optional and at your own pace, so none of it counts against your life plan. Turn the dial to any month, tick units off as you finish them, and pick a course above to focus every page on it.</p>
+        <p class="intro2">Your seven skill areas plus UX design, brand building, and international relations and Cuba, each a course with a real project at the end. It's optional and at your own pace, so none of it counts against your life plan. Turn the dial to any month, tick units off as you finish them, and pick a course above to focus every page on it.</p>
         <div class="focus" id="focus" aria-live="polite"></div>
       </div>
     </div>
@@ -1564,6 +1564,7 @@ function sanitize(t){
  const num=(k,a,b)=>{const v=+t[k];if(isFinite(v)&&v>=a&&v<=b)o[k]=v};num('base',14,20);num('stretch',75,125);num('radius',0,20);num('bw',.5,3);num('shadow',0,8);num('width',900,1440);
  if(t.motion==='off')o.motion='off';
  if(t.mast)for(const k of Object.keys(o.mast))if(typeof t.mast[k]==='string')o.mast[k]=t.mast[k].slice(0,80);
+ o.mast.d2=o.mast.d2.replace('Nine courses','Ten courses');if(/Design · Brand$/.test(o.mast.sub))o.mast.sub+=' · Cuba';
  o.name=typeof t.name==='string'?t.name.slice(0,40):'My theme';return o;
 }
 function themeCSS(t){
