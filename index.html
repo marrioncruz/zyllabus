@@ -175,6 +175,15 @@ pre{background:var(--panel);border:var(--bw) solid var(--ink);padding:12px;max-h
 .ks-rub b{display:block}.ks-rub small{color:var(--soft)}
 .ks-rub select{min-height:44px;font-size:16px;background:var(--panel);border:var(--bw) solid var(--ink)}
 .ks-over{color:var(--red);font-weight:700}
+.frow.paused{opacity:.55}
+.frow.paused .fc2{font-style:italic}
+.cell button.paused{opacity:.5;border-style:dashed}
+.fsprint{margin:10px 16px;display:grid;gap:8px}
+.fsprint>div{display:grid;gap:2px;padding:10px 12px;border:2px solid currentColor;border-radius:12px}
+.fsprint .linkbtn{justify-self:start}
+.carry{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.carry>div{display:grid;gap:4px;padding:10px 12px;border-left:6px solid var(--c);background:var(--panel)}
+.carry small{opacity:.7}
 .ks-note{width:100%;min-height:90px;font-size:16px;padding:8px;border:var(--bw) solid var(--ink);background:var(--panel)}
 
 /* designer controls */
@@ -1264,10 +1273,23 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const uid=(c,u)=>c.id+'-'+String(u[0]+1).padStart(2,'0');
 const byId=Object.fromEntries(C.map(c=>[c.id,c]));
 let prog={},hours=12,focusOn=true,choices={},db=null,sel='all';try{const v=localStorage.getItem('cl27-sel');if(v&&(v==='all'||C.some(c=>c.id===v)))sel=v}catch(_){}
+let pauseOn=true;try{if(localStorage.getItem('cl27-pause')==='0')pauseOn=false}catch(_){}
 const today=new Date(),curM=today.getFullYear()===2027?today.getMonth():-1;
 const lk=k=>L[k]?`<a href="${L[k][1]}" target="_blank" rel="noopener">${esc(L[k][0])}</a>`:'';
 
-function monthHours(){const h=Array(12).fill(0);C.forEach(c=>{if(!c.inside)c.u.forEach(u=>h[u[0]]+=u[1])});return h}
+// ===== sprint pause: during a capstone sprint, other courses' units pause and carry to 2028 =====
+function capsSafe(){try{return CAPS}catch(_){return null}}
+const DIM=[31,28,31,30,31,30,31,31,30,31,30,31];
+function sprintDays(k,m){const K=capsSafe();if(!K||!K[k])return 0;const x=K[k];if(m<x.s[0]||m>x.e[0])return 0;return (m===x.e[0]?x.e[1]:DIM[m])-(m===x.s[0]?x.s[1]:1)+1}
+function sprintsIn(m){const K=capsSafe();if(!pauseOn||!K)return [];return Object.keys(K).filter(k=>byId[k]&&!byId[k].inside&&sprintDays(k,m)>=7)}
+function pausedBy(c,m){const sp=sprintsIn(m);if(!sp.length||sprintDays(c.id,m)>=7)return null;return sp[0]}
+function carried(){const out=[];C.forEach(c=>c.u.forEach(u=>{const p=pausedBy(c,u[0]);if(p)out.push([c,u,p])}));return out}
+const sDay=d=>MON[d[0]]+' '+d[1];
+function onDay(k,m,d){const x=CAPS[k],t=m*40+d;return t>=x.s[0]*40+x.s[1]&&t<=x.e[0]*40+x.e[1]}
+function dayLoad(m,d){return Object.keys(CAPS).filter(k=>byId[k]&&!byId[k].inside&&onDay(k,m,d)).reduce((a,k)=>a+CAPS[k].h,0)}
+function sprintPeak(k){const x=CAPS[k];let top=0;for(let m=x.s[0];m<=x.e[0];m++)for(let d=(m===x.s[0]?x.s[1]:1);d<=(m===x.e[0]?x.e[1]:DIM[m]);d++)top=Math.max(top,dayLoad(m,d));return top}
+function monthHours(){const h=Array(12).fill(0);C.forEach(c=>{if(!c.inside)c.u.forEach(u=>{if(!pausedBy(c,u[0]))h[u[0]]+=u[1]})});for(let m=0;m<12;m++){if(sprintsIn(m).length){let top=0;for(let d=1;d<=DIM[m];d++)top=Math.max(top,dayLoad(m,d));h[m]=top}}return h}
+function setPause(on){pauseOn=on;try{localStorage.setItem('cl27-pause',on?'1':'0')}catch(_){}for(const k in _fp)delete _fp[k];drawMap();drawDial();drawFocus();drawCourse();drawCaps();drawExport();db&&db.doc('prefs/main').set({hours,focus:focusOn,pause:pauseOn}).catch(()=>{})}
 
 function drawMap(){
  let g='<div class="gh">Course</div>'+MON.map((m,i)=>`<div class="gh${i===curM?' now':''}" data-m="${i}">${m}</div>`).join('');
@@ -1275,7 +1297,7 @@ function drawMap(){
   g+=`<button class="rl" data-open="${c.id}" data-c="${c.id}"><b>${esc(c.title)}</b><small>${c.code}</small></button>`;
   for(let m=0;m<12;m++){
    const u=c.u.find(x=>x[0]===m),ms=MILES.some(x=>x.c===c.id&&x.m===m);
-   g+=`<div class="cell" data-m="${m}" data-c="${c.id}">${u?`<button style="--c:${c.c};--cf:${c.f};--d:${m+ci}" class="${prog[uid(c,u)]?.done?'done':''}" data-open="${c.id}" data-unit="${uid(c,u)}" aria-label="${esc(c.code+' '+MON[m]+': '+u[2])}">${u[1]}h</button>`:''}${ms?'<span class="ms" aria-hidden="true"></span>':''}</div>`;
+   g+=`<div class="cell" data-m="${m}" data-c="${c.id}">${u?`<button style="--c:${c.c};--cf:${c.f};--d:${m+ci}" class="${prog[uid(c,u)]?.done?'done':''}${pausedBy(c,m)?' paused':''}" data-open="${c.id}" data-unit="${uid(c,u)}" aria-label="${esc(c.code+' '+MON[m]+': '+u[2]+(pausedBy(c,m)?', paused for the '+byId[pausedBy(c,m)].code+' sprint, carries to 2028':''))}">${pausedBy(c,m)?'2028':u[1]+'h'}</button>`:''}${ms?'<span class="ms" aria-hidden="true"></span>':''}</div>`;
   }
  });
  $('grid').innerHTML=g;if(hlM!=null)hl(hlM,true);document.querySelectorAll('#grid [data-c]').forEach(el=>el.classList.toggle('dim',sel!=='all'&&el.dataset.c!==sel));
@@ -1320,12 +1342,12 @@ const byCode=code=>C.find(c=>code&&code.startsWith(c.code));
 const _fp={};
 function focusPlan(m){
  if(_fp[m])return _fp[m];
- const act=C.filter(c=>!c.inside).map(c=>[c,c.u.find(u=>u[0]===m)]).filter(x=>x[1]).sort((a,b)=>b[1][1]-a[1][1]||C.indexOf(a[0])-C.indexOf(b[0]));
+ const act=C.filter(c=>!c.inside).map(c=>[c,c.u.find(u=>u[0]===m)]).filter(x=>x[1]&&!pausedBy(x[0],m)).sort((a,b)=>b[1][1]-a[1][1]||C.indexOf(a[0])-C.indexOf(b[0]));
  const load=[0,0],cnt=[0,0],pair={};
  let best=null;const n=act.length;
  for(let mask=0;mask<(1<<n);mask++){const L=[0,0],K=[0,0];act.forEach(([c,u],i)=>{const q=(mask>>i)&1;L[q]+=u[1]*2;K[q]++});const sc=[Math.max(...L),Math.abs(K[0]-K[1]),Math.abs(L[0]-L[1])];if(!best||sc[0]<best.sc[0]||(sc[0]===best.sc[0]&&(sc[1]<best.sc[1]||(sc[1]===best.sc[1]&&sc[2]<best.sc[2]))))best={mask,sc}}
  act.forEach(([c,u],i)=>{const p=(best.mask>>i)&1;pair[c.id]=p;load[p]+=u[1]*2;cnt[p]++});
- C.filter(c=>c.inside).forEach(c=>{const u=c.u.find(x=>x[0]===m);if(!u)return;const h=byCode(u[11]);pair[c.id]=h&&pair[h.id]!=null?pair[h.id]:(load[0]<=load[1]?0:1)});
+ C.filter(c=>c.inside).forEach(c=>{const u=c.u.find(x=>x[0]===m);if(!u||pausedBy(c,m))return;const h=byCode(u[11]);pair[c.id]=h&&pair[h.id]!=null?pair[h.id]:(load[0]<=load[1]?0:1)});
  const weeks=[0,1,2,3].map(w=>({w,ids:C.filter(c=>pair[c.id]===w%2).map(c=>c.id),hrs:load[w%2]}));
  return _fp[m]={pair,weeks};
 }
@@ -1650,12 +1672,12 @@ function setFm(m,focusIt){
 function drawFocus(){
  const m=fm,rows=C.filter(c=>inSel(c.id)).map(c=>{const u=c.u.find(x=>x[0]===m);return u?[c,u]:null}).filter(Boolean);
  const h=sel==='all'?monthHours()[m]:(rows[0]?rows[0][1][1]:0),due=MILES.filter(x=>x.m===m&&inSel(x.c));
- const pk=focusOn?Math.max(...focusPlan(m).weeks.map(W=>W.hrs)):h,over=sel==='all'&&pk>hours;
- const sub=sel==='all'?(focusOn?`${h} hours a week on average across ${rows.length} courses, ${pk} in the busiest week.`:`${h} hours a week across ${rows.length} courses.`)+(over?` That's over your ${hours}-hour budget.`:` Within your ${hours}-hour budget.`):(rows.length?`${h} hours a week for ${byId[sel].code}`+(byId[sel].inside?`, inside ${rows[0][1][11].split(',')[0]} time.`:'.'):'');
+ const sp=sprintsIn(m),pk=sp.length?h:focusOn?Math.max(...focusPlan(m).weeks.map(W=>W.hrs)):h,over=sel==='all'&&pk>hours;
+ const sub=sel==='all'&&sp.length?`Sprint month: other units pause, so your heaviest week is ${h} hours of sprint work only.`+(over?` That's over your ${hours}-hour budget.`:` Within your ${hours}-hour budget.`):sel==='all'?(focusOn?`${h} hours a week on average across ${rows.length} courses, ${pk} in the busiest week.`:`${h} hours a week across ${rows.length} courses.`)+(over?` That's over your ${hours}-hour budget.`:` Within your ${hours}-hour budget.`):(rows.length?`${h} hours a week for ${byId[sel].code}`+(byId[sel].inside?`, inside ${rows[0][1][11].split(',')[0]} time.`:'.'):'');
  const arrow=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" stroke="currentColor" stroke-width="2.6" fill="none"/></svg>`;
  $('focus').innerHTML=`<header><div><h2>${MONF[m]}</h2><p class="fsub${over?' over':''}">${esc(sub)}</p></div><div class="mnav"><button data-step="-1" aria-label="Previous month">${arrow('M15 5l-7 7 7 7')}</button><button data-step="1" aria-label="Next month">${arrow('M9 5l7 7-7 7')}</button></div></header>`+
- (focusOn?(()=>{const fp=focusPlan(m);return `<div class="fweeks" aria-label="Focus weeks">${fp.weeks.map(W=>`<div class="fwk"><b>Week ${W.w+1}<small>${wkRange(m,W.w)}</small></b><div class="chips2">${W.ids.map(id=>`<span class="${inSel(id)?'':'dim'}" style="--c:${byId[id].c}"><i></i>${byId[id].code}</span>`).join('')||'<span>Rest</span>'}</div><span class="hr${W.hrs>hours?' over':''}">${W.hrs} hrs</span></div>`).join('')}</div>`})():'')+(due.length?`<div class="fdue">${due.map(x=>`<b>Due ${esc(x.d)}:</b> ${esc(x.t)}`).join('<br>')}</div>`:'')+
- (rows.length?rows.map(([c,u])=>{const id=uid(c,u),dn=!!prog[id]?.done;return `<div class="frow${dn?' done':''}" style="--c:${c.c}" data-row="${id}"><span class="b6"></span><div><span class="fc2">${c.code} · ${c.inside?'inside '+esc(u[11].split(',')[0])+' time':focusOn&&!light(u)?u[1]*2+' hrs in weeks '+(focusPlan(m).pair[c.id]+1)+' and '+(focusPlan(m).pair[c.id]+3):u[1]+' hrs a week'}</span><b>${esc(u[2])}</b><small>${esc(u[3])}</small></div><div class="acts"><label><input type="checkbox" data-done="${id}"${dn?' checked':''}> Done</label><button class="linkbtn" data-open="${c.id}" data-unit="${id}">Open unit</button></div></div>`}).join(''):
+ (sp.length?`<div class="fsprint">${sp.map(k=>`<div><b>${byId[k].code} sprint, ${sDay(CAPS[k].s)}\u2013${CAPS[k].s[0]===CAPS[k].e[0]?CAPS[k].e[1]:sDay(CAPS[k].e)}</b><span>${CAPS[k].h} hrs a week on the capstone. Other units pause and carry to 2028.</span><button class="linkbtn" data-capgo="${k}">Open plan</button></div>`).join('')}</div>`:focusOn?(()=>{const fp=focusPlan(m);return `<div class="fweeks" aria-label="Focus weeks">${fp.weeks.map(W=>`<div class="fwk"><b>Week ${W.w+1}<small>${wkRange(m,W.w)}</small></b><div class="chips2">${W.ids.map(id=>`<span class="${inSel(id)?'':'dim'}" style="--c:${byId[id].c}"><i></i>${byId[id].code}</span>`).join('')||'<span>Rest</span>'}</div><span class="hr${W.hrs>hours?' over':''}">${W.hrs} hrs</span></div>`).join('')}</div>`})():'')+(due.length?`<div class="fdue">${due.map(x=>`<b>Due ${esc(x.d)}:</b> ${esc(x.t)}`).join('<br>')}</div>`:'')+
+ (rows.length?rows.map(([c,u])=>{const id=uid(c,u),dn=!!prog[id]?.done;const pz=pausedBy(c,m);return `<div class="frow${dn?' done':''}${pz?' paused':''}" style="--c:${c.c}" data-row="${id}"><span class="b6"></span><div><span class="fc2">${c.code} · ${pz?'paused for the '+byId[pz].code+' sprint, carries to 2028':c.inside?'inside '+esc(u[11].split(',')[0])+' time':focusOn&&!light(u)?u[1]*2+' hrs in weeks '+(focusPlan(m).pair[c.id]+1)+' and '+(focusPlan(m).pair[c.id]+3):u[1]+' hrs a week'}</span><b>${esc(u[2])}</b><small>${esc(u[3])}</small></div><div class="acts"><label><input type="checkbox" data-done="${id}"${dn?' checked':''}> Done</label><button class="linkbtn" data-open="${c.id}" data-unit="${id}">Open unit</button></div></div>`}).join(''):
  `<p class="fempty">${sel==='all'?'Nothing new is planned this month.':esc(byId[sel].code)+' has no unit in '+MONF[m]+'. It runs '+MONF[byId[sel].u[0][0]]+' to '+MONF[byId[sel].u.at(-1)[0]]+'.'}</p>`+reviewHTML(m));
 }
 function reviewsFor(m){const out=[];C.filter(c=>inSel(c.id)).forEach(c=>c.u.forEach(u=>{if(reviewMonths(u).includes(m))out.push([c,u])}));return out}
@@ -1703,8 +1725,12 @@ document.querySelector('nav.tabs').addEventListener('click',e=>{const b=e.target
 addEventListener('hashchange',()=>show(location.hash.slice(1)));
 
 document.addEventListener('click',e=>{
+ const pzb=e.target.closest('[data-pause]');
+ if(pzb){setPause(pzb.dataset.pause==='1');return}
+ const cg=e.target.closest('[data-capgo]');
+ if(cg){setSel(cg.dataset.capgo);location.hash='capstones';return}
  const fb=e.target.closest('[data-focus]');
- if(fb){focusOn=fb.dataset.focus==='1';syncFocusSeg();drawFocus();drawCourse();drawExport();db&&db.doc('prefs/main').set({hours,focus:focusOn}).catch(()=>{});return}
+ if(fb){focusOn=fb.dataset.focus==='1';syncFocusSeg();drawFocus();drawCourse();drawExport();db&&db.doc('prefs/main').set({hours,focus:focusOn,pause:pauseOn}).catch(()=>{});return}
  const st=e.target.closest('[data-step]');
  if(st){setFm(fm+ +st.dataset.step);return}
  const fmEl=e.target.closest('[data-fm]');
@@ -1740,7 +1766,7 @@ document.addEventListener('change',e=>{
  else if(t.dataset.level){save(t.dataset.level,{level:+t.value});syncLevels();drawCourseProg()}
 });
 let hTimer;
-$('hrs').addEventListener('input',e=>{hours=+e.target.value;$('hrsOut').textContent=hours;drawMap();drawFocus();syncCaps();clearTimeout(hTimer);hTimer=setTimeout(()=>{db&&db.doc('prefs/main').set({hours,focus:focusOn}).catch(()=>{})},600)});
+$('hrs').addEventListener('input',e=>{hours=+e.target.value;$('hrsOut').textContent=hours;drawMap();drawFocus();syncCaps();clearTimeout(hTimer);hTimer=setTimeout(()=>{db&&db.doc('prefs/main').set({hours,focus:focusOn,pause:pauseOn}).catch(()=>{})},600)});
 
 // ===== capstone intensives =====
 // s,e: sprint window [month index, day]; h: hours a week; p: phases [title, dates, tasks, gate]; r: rubric [criterion, level 3]
@@ -1819,6 +1845,7 @@ const capDay=d=>MON[d[0]]+' '+d[1];
 const capTasks=id=>CAPS[id].p.flatMap((p,i)=>p[2].map((t,k)=>'cap-'+id+'-'+i+'-'+k));
 const capDone=id=>capTasks(id).filter(k=>prog[k]?.done).length;
 function capLoad(c){
+ if(pauseOn&&!c.inside)return sprintPeak(c.id);
  const k=CAPS[c.id],mh=monthHours();let top=0;
  for(let m=k.s[0];m<=k.e[0];m++){const u=c.u.find(x=>x[0]===m);top=Math.max(top,mh[m]+(c.inside?0:Math.max(0,k.h-(u?u[1]:0))))}
  return Math.round(top*10)/10;
@@ -1826,13 +1853,13 @@ function capLoad(c){
 function capLoadHTML(c){
  if(c.inside)return `${CAPS[c.id].h} hours a week, counted inside DSN 150’s sprint.`;
  const t=capLoad(c);
- return `${CAPS[c.id].h} hours a week on this capstone. With that month’s other units, your heaviest week is about ${t} hours. `+(t>hours?`<span class="ks-over">That is ${Math.round((t-hours)*10)/10} over your ${hours}-hour budget.</span>`:`That fits your ${hours}-hour budget.`);
+ return `${CAPS[c.id].h} hours a week on this capstone. `+(pauseOn?`Other units pause during the sprint and carry to 2028, so your heaviest week is about ${t} hours. `:`With that month’s other units, your heaviest week is about ${t} hours. `)+(t>hours?`<span class="ks-over">That is ${Math.round((t-hours)*10)/10} over your ${hours}-hour budget.</span>`:`That fits your ${hours}-hour budget.`);
 }
 function drawCaps(){
  const v=$('capView');
  if(sel==='all'){
   const list=C.slice().sort((a,b)=>CAPS[a.id].s[0]-CAPS[b.id].s[0]||CAPS[a.id].s[1]-CAPS[b.id].s[1]);
-  v.innerHTML=`<h2>Intensive capstones</h2><p>One sprint per course, in date order. Only DSN 150 and BRD 170 run together, because the brand work sits inside the design hours. Hours are my estimates.</p><div class="ovgrid">${list.map(c=>{const k=CAPS[c.id],n=capTasks(c.id).length;return `<div class="ov" style="--c:${c.c}"><span class="mono">${c.code} · ${capDay(k.s)} to ${capDay(k.e)}</span><b>${esc(c.title)}</b><span>${esc(k.q)}</span><span class="saved">${capLoadHTML(c)}</span><span class="saved">${capDone(c.id)} of ${n} tasks done</span><button class="btn ghost" data-pick="${c.id}">Open ${c.code} plan</button></div>`}).join('')}</div>`;return;
+  v.innerHTML=`<h2>Intensive capstones</h2><p>One sprint per course, in date order. Only DSN 150 and BRD 170 run together, because the brand work sits inside the design hours. Hours are my estimates.</p><div class="plan-by"><span class="saved">During a sprint</span><div class="seg" id="pauseSeg" role="group" aria-label="During a sprint"><button data-pause="1" aria-pressed="${pauseOn}">Pause other units</button><button data-pause="0" aria-pressed="${!pauseOn}">Keep all units</button></div></div><div class="ovgrid">${list.map(c=>{const k=CAPS[c.id],n=capTasks(c.id).length;return `<div class="ov" style="--c:${c.c}"><span class="mono">${c.code} · ${capDay(k.s)} to ${capDay(k.e)}</span><b>${esc(c.title)}</b><span>${esc(k.q)}</span><span class="saved">${capLoadHTML(c)}</span><span class="saved">${capDone(c.id)} of ${n} tasks done</span><button class="btn ghost" data-pick="${c.id}">Open ${c.code} plan</button></div>`}).join('')}</div>`+(()=>{if(!pauseOn)return '';const cr=carried();return `<h3 style="margin-top:22px">Carried to 2028: ${cr.length} units</h3><p class="saved">These units fall in sprint weeks, so they move to 2028. You can still tick one off early.</p><div class="carry">${C.filter(c=>cr.some(x=>x[0]===c)).map(c=>`<div style="--c:${c.c}"><b>${c.code}</b>${cr.filter(x=>x[0]===c).map(([,u,pz])=>`<span>${MON[u[0]]}: ${esc(u[2])} <small>(${byId[pz].code} sprint)</small></span>`).join('')}</div>`).join('')}</div>`})();return;
  }
  const c=byId[sel],k=CAPS[sel];
  v.innerHTML=`<div style="--c:${c.c}"><h2>${c.code} capstone intensive</h2><p class="mono">${esc(k.when||capDay(k.s)+' to '+capDay(k.e)+', 2027')}</p>
@@ -1881,7 +1908,7 @@ if(cl&&cl.use){
   d.collection('progress').onSnapshot(s=>{clearTimeout(t);s.docs.forEach(x=>{prog[x.id]={...x.data()}});$('saveState').textContent='Progress saves in this browser. Back it up from the Export page.';refreshProgress()},()=>{clearTimeout(t);$('saveState').textContent='Couldn\u2019t load saved progress.'});
   d.collection('themes').onSnapshot(s=>{let act=null;saved={};s.docs.forEach(x=>{const dt=x.data();if(x.id==='active-z')act=dt.theme;else if(x.id==='active'){if(dt.theme)saved.active={...sanitize(dt.theme),name:'My design before Zyllabus'}}else if(dt.theme)saved[x.id]=sanitize(dt.theme)});if(act&&!tDirty)applyTheme(act,false);syncControls()},()=>{});
   d.collection('choices').onSnapshot(s=>{s.docs.forEach(x=>{choices[x.id]={...(x.data().picks||{})}});syncChoices()},()=>{});
-  d.doc('prefs/main').get().then(s=>{if(!s.exists)return;const v=s.data();if(v.hours){hours=v.hours;$('hrs').value=hours;$('hrsOut').textContent=hours}if(v.focus===false)focusOn=false;syncFocusSeg();drawMap();drawFocus();drawCourse();syncCaps()}).catch(()=>{});
+  d.doc('prefs/main').get().then(s=>{if(!s.exists)return;const v=s.data();if(v.hours){hours=v.hours;$('hrs').value=hours;$('hrsOut').textContent=hours}if(v.focus===false)focusOn=false;if(v.pause===false||v.pause===true){pauseOn=v.pause;for(const k in _fp)delete _fp[k]}syncFocusSeg();drawMap();drawFocus();drawCourse();syncCaps()}).catch(()=>{});
  }).catch(()=>{$('saveState').textContent='Not saving here.'});
 }else{$('saveState').textContent='Not saving here: open the page on claude.ai to keep progress.'}
 }
