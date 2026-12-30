@@ -1,0 +1,15 @@
+{
+  "name": "Zyllabus · 2027",
+  "short_name": "Zyllabus",
+  "description": "Your 2027 course load, optional and at your own pace.",
+  "start_url": "./#front",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F4EEDF",
+  "theme_color": "#F4EEDF",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
